@@ -1,27 +1,37 @@
-from pydantic import BaseModel, Field
-from pydantic import ConfigDict
+from pydantic import BaseModel, Field, ConfigDict
 from typing import Optional
 
 
 class PredictionRequest(BaseModel):
     model_config = ConfigDict(protected_namespaces=())
-    cpu_utilization: float = Field(..., ge=10.0, le=100.0, description="CPU Utilization (%)")
-    memory_usage: float = Field(..., ge=20.0, le=95.0, description="Memory Usage (%)")
-    clock_speed: float = Field(..., ge=1.5, le=4.0, description="Clock Speed (GHz)")
-    ambient_temperature: float = Field(..., ge=15.0, le=40.0, description="Ambient Temperature (°C)")
-    voltage: float = Field(..., ge=0.9, le=1.5, description="Core Voltage (V)")
-    current: float = Field(..., ge=5.0, le=40.0, description="Current Draw (A)")
+    cooling_mode: int = Field(
+        default=0,
+        ge=0,
+        le=1,
+        description="Cooling Mode: 0 = Air Cooling, 1 = Hybrid Two-Phase Direct-to-Chip Liquid Cooling",
+    )
+    cpu_utilization: float = Field(..., ge=0.0, le=125.0, description="CPU Utilization (%)")
+    cpu_power_w: float = Field(..., ge=5.0, le=160.0, description="Per-CPU Power Draw (W)")
+    clock_speed_ghz: float = Field(..., ge=1.0, le=3.5, description="Mean CPU Clock Speed (GHz)")
+    ambient_temperature_c: float = Field(..., ge=15.0, le=50.0, description="Tunnel Inlet Air Temperature (°C)")
+    diff_pressure_pa: float = Field(..., ge=1.5, le=11.0, description="Wind-Tunnel Differential Pressure (Pa)")
+    airflow_m3_h: float = Field(..., ge=150.0, le=400.0, description="Wind-Tunnel Airflow (m³/h)")
+    relative_humidity_pct: float = Field(..., ge=5.0, le=45.0, description="Tunnel Relative Humidity (%)")
     model_name: Optional[str] = Field(default="Random Forest", description="Model to use for prediction")
 
 
 class PredictionResponse(BaseModel):
     model_config = ConfigDict(protected_namespaces=())
     predicted_temperature: float
+    alternate_cooling_temperature: float
+    cooling_mode_used: str
+    alternate_cooling_mode: str
+    temperature_delta_vs_alternate: float
     model_used: str
     thermal_status: str
     thermal_level: str  # "normal" | "warning" | "critical"
-    power_load: float
-    workload: float
+    power_airflow_ratio: float
+    workload_power: float
     disclaimer: str
 
 
@@ -39,10 +49,12 @@ class ModelMetrics(BaseModel):
 
 class DatasetStats(BaseModel):
     total_records: int
+    air_records: int
+    hybrid_records: int
     avg_temperature: float
     max_temperature: float
     min_temperature: float
     avg_cpu_utilization: float
-    avg_memory_usage: float
+    avg_cpu_power_w: float
     missing_values: int
     features_count: int

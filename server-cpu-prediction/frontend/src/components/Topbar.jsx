@@ -1,20 +1,22 @@
-import { Wifi, WifiOff, AlertCircle } from 'lucide-react'
+import { Wifi, WifiOff, AlertCircle, Database } from 'lucide-react'
 
 export default function Topbar({ backendStatus, modelsLoaded }) {
   return (
-    <header className="bg-sidebar border-b border-card-border px-6 py-3 flex items-center justify-between shrink-0">
-      <div>
-        <h1 className="text-text-primary font-semibold text-base leading-tight">
-          Server CPU Temperature Prediction
+    <header className="bg-sidebar border-b border-card-border px-6 py-3 flex items-center justify-between shrink-0 gap-4">
+      <div className="min-w-0">
+        <h1 className="text-text-primary font-semibold text-base leading-tight truncate">
+          HEATWISE OCP Server CPU Temperature Prediction
         </h1>
-        <p className="text-text-secondary text-xs">Machine Learning — Random Forest · Decision Tree · Linear Regression</p>
+        <p className="text-text-secondary text-xs truncate">
+          RISE ICE Datacenter · 9 Winterfell Servers (Air vs Two-Phase Direct-to-Chip Hybrid Cooling)
+        </p>
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2.5 shrink-0">
         {/* Dataset badge */}
-        <div className="flex items-center gap-1.5 bg-green-900/30 border border-green-700/40 px-3 py-1.5 rounded-lg">
-          <span className="w-1.5 h-1.5 rounded-full bg-success"></span>
-          <span className="text-success text-xs font-medium">Dataset Ready</span>
+        <div className="hidden md:flex items-center gap-1.5 bg-cyan-900/30 border border-cyan-700/40 px-3 py-1.5 rounded-lg">
+          <Database size={12} className="text-accent" />
+          <span className="text-accent text-xs font-medium">OCP Dataset</span>
         </div>
 
         {/* Model status */}

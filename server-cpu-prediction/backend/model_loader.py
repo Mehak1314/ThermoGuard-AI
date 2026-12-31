@@ -5,21 +5,22 @@ model_loader.py — Loads trained models and metadata at startup
 import json
 import pathlib
 import joblib
-import numpy as np
 import pandas as pd
 
 BASE_DIR = pathlib.Path(__file__).parent
 MODELS_DIR = BASE_DIR / "models"
 
 FEATURES = [
+    "Cooling_Mode",
     "CPU_Utilization",
-    "Memory_Usage",
-    "Clock_Speed",
-    "Ambient_Temperature",
-    "Voltage",
-    "Current",
-    "Power_Load",
-    "Workload",
+    "CPU_Power_W",
+    "Clock_Speed_GHz",
+    "Ambient_Temperature_C",
+    "Diff_Pressure_Pa",
+    "Airflow_m3_h",
+    "Relative_Humidity_pct",
+    "Power_Airflow_Ratio",
+    "Workload_Power",
 ]
 
 MODEL_FILE_MAP = {
@@ -57,37 +58,60 @@ class ModelLoader:
         self.loaded = True
         return self
 
-    def predict(self, cpu_utilization, memory_usage, clock_speed,
-                ambient_temperature, voltage, current, model_name="Random Forest"):
+    def predict(
+        self,
+        cooling_mode: int,
+        cpu_utilization: float,
+        cpu_power_w: float,
+        clock_speed_ghz: float,
+        ambient_temperature_c: float,
+        diff_pressure_pa: float,
+        airflow_m3_h: float,
+        relative_humidity_pct: float,
+        model_name: str = "Random Forest",
+    ):
         if not self.loaded:
             raise RuntimeError("Models not loaded. Call load() first.")
 
         if model_name not in self.models:
-            raise ValueError(f"Model '{model_name}' not available. Choose from: {list(self.models.keys())}")
+            raise ValueError(
+                f"Model '{model_name}' not available. Choose from: {list(self.models.keys())}"
+            )
 
-        # Compute engineered features (same as training pipeline)
-        power_load = voltage * current
-        workload = cpu_utilization * memory_usage
+        # Compute engineered features (identical to training pipeline)
+        safe_airflow = max(airflow_m3_h, 1.0)
+        power_airflow_ratio = (cpu_power_w / safe_airflow) * 100.0
+        workload_power = cpu_utilization * cpu_power_w
 
         input_df = pd.DataFrame(
-            [[cpu_utilization, memory_usage, clock_speed, ambient_temperature,
-              voltage, current, power_load, workload]],
+            [[
+                cooling_mode,
+                cpu_utilization,
+                cpu_power_w,
+                clock_speed_ghz,
+                ambient_temperature_c,
+                diff_pressure_pa,
+                airflow_m3_h,
+                relative_humidity_pct,
+                power_airflow_ratio,
+                workload_power,
+            ]],
             columns=FEATURES,
         )
 
         input_scaled = self.scaler.transform(input_df)
         prediction = float(self.models[model_name].predict(input_scaled)[0])
 
-        return prediction, power_load, workload
+        return prediction, power_airflow_ratio, workload_power
 
     def get_thermal_status(self, temperature: float):
         thresholds = self.metadata.get("thresholds", {"normal": 60.0, "warning": 80.0})
         if temperature < thresholds["normal"]:
-            return "✅ NORMAL — Standard cooling profile active.", "normal"
+            return "NORMAL — Well within safe Xeon operating margin.", "normal"
         elif temperature < thresholds["warning"]:
-            return "⚠️ WARNING — High load, fan speed ramping.", "warning"
+            return "WARNING — Elevated thermal load; monitor airflow & cooling.", "warning"
         else:
-            return "🔴 CRITICAL — Overheating risk! Thermal throttling recommended.", "critical"
+            return "CRITICAL — Near thermal throttling wall (~93°C observed in air cooling).", "critical"
 
     @property
     def available_models(self):

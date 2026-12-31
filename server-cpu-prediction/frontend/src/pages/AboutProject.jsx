@@ -1,4 +1,6 @@
-import { Cpu, Database, BarChart3, GitBranch, Layers, AlertCircle, Rocket, Clock } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { Cpu, Database, BarChart3, GitBranch, Layers, AlertCircle, Rocket, Clock, BookOpen } from 'lucide-react'
+import { getMetrics } from '../services/api'
 
 function Section({ icon: Icon, title, children, color = 'text-primary' }) {
   return (
@@ -14,7 +16,29 @@ function Section({ icon: Icon, title, children, color = 'text-primary' }) {
   )
 }
 
+const CASES_TABLE = [
+  [1, 'Air', '25°C', '2 kPa', '—', '249'],
+  [2, 'Air', '35°C', '4 kPa', '—', '304'],
+  [3, 'Air', '45°C', '6 kPa', '—', '237'],
+  [4, 'Air', '45°C', '8 kPa', '—', '309'],
+  [5, 'Air', '45°C', '10 kPa', '—', '209'],
+  [6, 'Hybrid', '25°C', '2 kPa', '45°C', '255'],
+  [7, 'Hybrid', '35°C', '2 kPa', '45°C', '256'],
+  [8, 'Hybrid', '45°C', '2 kPa', '45°C', '217'],
+]
+
 export default function AboutProject() {
+  const [metrics, setMetrics] = useState(null)
+
+  useEffect(() => {
+    getMetrics().then(res => setMetrics(res.data)).catch(() => {})
+  }, [])
+
+  const rf = metrics?.model_metrics?.['Random Forest']
+  const dt = metrics?.model_metrics?.['Decision Tree (Shallow)']
+  const lr = metrics?.model_metrics?.['Linear Regression']
+  const ds = metrics?.dataset_stats
+
   return (
     <div className="space-y-5 max-w-5xl">
       {/* Header */}
@@ -24,40 +48,58 @@ export default function AboutProject() {
             <Cpu size={22} className="text-primary" />
           </div>
           <div>
-            <h1 className="text-text-primary font-bold text-xl">Server CPU Temperature Prediction</h1>
-            <p className="text-text-secondary text-sm mt-1">Machine Learning · Computer Science & Engineering · Regression Analysis</p>
-            <p className="text-text-secondary text-xs mt-2">
-              Dataset: server_cpu_dataset_nonlinear_6000_v2.csv · 6,000 Records · 7 Columns
+            <h1 className="text-text-primary font-bold text-xl">ThermoGuard AI — HEATWISE OCP Thermal Prediction</h1>
+            <p className="text-text-secondary text-sm mt-1">
+              Real-world data center CPU temperature regression · Air vs Two-Phase Direct-to-Chip Liquid Cooling
+            </p>
+            <p className="text-accent text-xs mt-2 font-mono">
+              Source: RISE ICE Datacenter, Luleå, Sweden · 9 OCP Winterfell Servers · 36,618 Per-CPU Telemetry Records
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Reference paper banner */}
+      <div className="card border-cyan-800/40 bg-cyan-900/10">
+        <div className="flex items-start gap-3">
+          <BookOpen size={18} className="text-accent mt-0.5 shrink-0" />
+          <div className="text-xs text-text-secondary leading-relaxed space-y-1">
+            <p className="text-text-primary font-semibold text-sm">Dataset Provenance & Research Citation</p>
+            <p>
+              V.E. Ahmadi, H.A. Barestrand, J. Summers, C. Yilmaz, <em>"Performance evaluation of two-phase direct-to-chip
+              liquid cooling combined with air cooling for data centers"</em>, Case Studies in Thermal Engineering 78 (2026) 107650.
+              DOI: <span className="text-accent font-mono">10.1016/j.csite.2026.107650</span>
+            </p>
+            <p>
+              Funding: HEATWISE project, EU Horizon Europe grant agreement <span className="font-mono text-text-primary">101138491</span>;
+              Swiss SERI contract <span className="font-mono text-text-primary">23.00606</span>. Data curation: Richa Upadhyay (RISE).
             </p>
           </div>
         </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        {/* Problem Statement */}
         <Section icon={AlertCircle} title="Problem Statement" color="text-danger">
           <p>
-            Modern data centers must maintain server CPU temperatures within safe operating bounds to prevent
-            thermal throttling, hardware damage, and unplanned downtime. Manual monitoring is insufficient
-            at scale.
+            Air-cooled data centers push server CPUs toward thermal throttling (~93–94°C) under high inlet air
+            temperatures and sustained workloads. Retrofitting two-phase direct-to-chip liquid cooling (ZutaCore HyperCool,
+            Opteon SF33 refrigerant) drastically reduces CPU temperatures while enabling heat recovery.
           </p>
           <p>
-            This project addresses the need for <strong className="text-text-primary">predictive thermal monitoring</strong> using
-            machine learning regression models to estimate CPU core temperature from real-time hardware telemetry,
-            enabling proactive cooling and load management.
+            This project trains ML models on <strong className="text-text-primary">real wind-tunnel telemetry</strong> to
+            accurately predict per-CPU temperatures and compare air vs hybrid cooling side-by-side.
           </p>
         </Section>
 
-        {/* Objectives */}
         <Section icon={Rocket} title="Project Objectives" color="text-success">
           <ul className="space-y-1.5">
             {[
-              'Predict CPU temperature from 6 hardware telemetry features',
-              'Compare Linear Regression, Decision Tree, and Random Forest',
-              'Engineer derived features (Power_Load, Workload) to improve accuracy',
-              'Evaluate using R², RMSE, MSE, and MAPE on a 30% held-out test set',
-              'Validate generalization via 5-fold cross-validation',
-              'Deploy an interactive web dashboard for live predictions',
+              'Unpivot 9 dual-socket OCP Winterfell servers (18 CPUs) across 8 steady-state test cases',
+              'Predict CPU temperature strictly from controllable workload, power, and cooling inputs',
+              'Prevent target leakage by excluding outlet/DIMM/PCH temperatures from model features',
+              'Compare Linear Regression, Decision Tree, and Random Forest via 5-fold cross-validation',
+              'Enable interactive counterfactual Air vs Hybrid cooling predictions',
+              'Visualize per-case, load-step, and server-to-server thermal profiles',
             ].map((o, i) => (
               <li key={i} className="flex items-start gap-2">
                 <span className="text-success mt-0.5 text-xs">▸</span> {o}
@@ -66,22 +108,26 @@ export default function AboutProject() {
           </ul>
         </Section>
 
-        {/* Dataset */}
-        <Section icon={Database} title="Dataset Description" color="text-accent">
-          <p><strong className="text-text-primary">File:</strong> server_cpu_dataset_nonlinear_6000_v2.csv</p>
-          <p><strong className="text-text-primary">Records:</strong> 6,000 (5,958 after IQR outlier filtering)</p>
-          <p><strong className="text-text-primary">Target:</strong> Temperature (°C) — continuous regression target</p>
-          <div className="mt-3 space-y-1">
+        <Section icon={Database} title="Dataset & Features" color="text-accent">
+          <p><strong className="text-text-primary">Unified File:</strong> server_cpu_ocp_heatwise.csv</p>
+          <p>
+            <strong className="text-text-primary">Records:</strong>{' '}
+            {ds ? `${ds.total_records.toLocaleString()} (${ds.air_records.toLocaleString()} Air · ${ds.hybrid_records.toLocaleString()} Hybrid)` : '36,618 (23,514 Air · 13,104 Hybrid)'}
+          </p>
+          <p><strong className="text-text-primary">Hardware:</strong> 9 × OCP Winterfell (2 × Intel Xeon E5-2678 v3 each)</p>
+          <div className="mt-2 space-y-1 text-xs">
             {[
-              ['CPU_Utilization', '10% – 100%', 'Percentage of CPU capacity in use'],
-              ['Memory_Usage', '20% – 95%', 'RAM utilization percentage'],
-              ['Clock_Speed', '1.5 – 4.0 GHz', 'Active CPU clock frequency'],
-              ['Ambient_Temperature', '15°C – 40°C', 'Chassis intake temperature'],
-              ['Voltage', '0.9 – 1.5 V', 'Core operating voltage'],
-              ['Current', '5.0 – 40.0 A', 'Current drawn by processor'],
+              ['Cooling_Mode', '0 / 1', 'Air (0) vs Hybrid Two-Phase Liquid (1)'],
+              ['CPU_Utilization', '0.9 – 123%', 'stress-ng physical-core load (2× raw)'],
+              ['CPU_Power_W', '9 – 144 W', 'Per-socket CPU power draw'],
+              ['Clock_Speed_GHz', '1.2 – 2.9 GHz', 'Mean operating CPU frequency'],
+              ['Ambient_Temperature_C', '19.5 – 46.4°C', 'Wind-tunnel inlet air temp (±0.1°C)'],
+              ['Diff_Pressure_Pa', '1.9 – 10.1 Pa', 'Tunnel differential pressure (±0.1 Pa)'],
+              ['Airflow_m3_h', '169 – 373 m³/h', 'Total tunnel volumetric airflow'],
+              ['Relative_Humidity_pct', '10 – 36%', 'Tunnel relative humidity'],
             ].map(([name, range, desc]) => (
-              <div key={name} className="flex gap-2 text-xs">
-                <span className="text-primary font-mono w-36 shrink-0">{name}</span>
+              <div key={name} className="flex gap-2">
+                <span className="text-primary font-mono w-40 shrink-0">{name}</span>
                 <span className="text-text-secondary w-24 shrink-0">{range}</span>
                 <span className="text-text-secondary">{desc}</span>
               </div>
@@ -89,16 +135,15 @@ export default function AboutProject() {
           </div>
         </Section>
 
-        {/* Preprocessing */}
         <Section icon={Layers} title="Data Preprocessing" color="text-warning">
           <ul className="space-y-1.5">
             {[
-              'Missing value imputation using column means (0 missing values in dataset)',
-              'Feature Engineering: Power_Load = Voltage × Current (Watts)',
-              'Feature Engineering: Workload = CPU_Utilization × Memory_Usage',
-              'IQR outlier filtering (removed 42 extreme rows / 0.7% of data)',
-              '70/30 Train-Test split (random_state=42) → 4,170 train / 1,788 test',
-              'StandardScaler fitted on training data only (no data leakage)',
+              'Unpivoted air & hybrid 5-min CSVs into per-CPU observations (37,296 raw rows)',
+              'Recovered missing hybrid server-1 CPU utilization from core frequency file',
+              'Scaled per-server utilization ×2 to align with hyperthreaded physical-core load steps',
+              'Retained labeled steady-state Cases 1–8 and dropped 15 offline-sensor timestamps (36,618 rows)',
+              'Imputed server-1 hybrid clock speed using (Case_ID, load bucket) mean frequency',
+              'Engineered Power_Airflow_Ratio and Workload_Power; StandardScaler fitted on train only',
             ].map((s, i) => (
               <li key={i} className="flex items-start gap-2">
                 <span className="text-warning mt-0.5 text-xs">▸</span> {s}
@@ -107,21 +152,20 @@ export default function AboutProject() {
           </ul>
         </Section>
 
-        {/* ML Algorithms */}
-        <Section icon={GitBranch} title="ML Algorithms" color="text-primary">
+        <Section icon={GitBranch} title="ML Algorithms & Results" color="text-primary">
           <div className="space-y-3">
             {[
               {
                 name: 'Linear Regression',
-                desc: 'Ordinary Least Squares baseline. R²≈0.682, RMSE≈33.7°C. Fails to capture non-linear interactions.',
+                desc: `Ordinary Least Squares baseline. R²=${lr ? lr.r2.toFixed(4) : '0.8781'}, RMSE=${lr ? lr.rmse.toFixed(2) : '6.08'}°C. Captures mode offset but misses non-linear air-cooling throttling.`,
               },
               {
-                name: 'Decision Tree (Shallow Baseline)',
-                desc: 'max_depth=2, min_samples_leaf=40. R²≈0.834, RMSE≈24.4°C. Interpretable but limited capacity.',
+                name: 'Decision Tree (Shallow)',
+                desc: `max_depth=4, min_samples_leaf=40. R²=${dt ? dt.r2.toFixed(4) : '0.9468'}, RMSE=${dt ? dt.rmse.toFixed(2) : '4.02'}°C. Interpretable splits separating cooling regime and load.`,
               },
               {
-                name: 'Random Forest ✅ Best',
-                desc: '300 estimators, max_depth=8, max_features=sqrt. R²≈0.963, RMSE≈11.5°C. Best generalization.',
+                name: 'Random Forest (Best)',
+                desc: `200 estimators, max_depth=14, max_features=sqrt. R²=${rf ? rf.r2.toFixed(4) : '0.9710'}, RMSE=${rf ? rf.rmse.toFixed(2) : '2.97'}°C (MAPE=${rf ? rf.mape.toFixed(2) : '2.75'}%). Matches physical ±3°C server-to-server spread.`,
               },
             ].map(m => (
               <div key={m.name}>
@@ -132,15 +176,14 @@ export default function AboutProject() {
           </div>
         </Section>
 
-        {/* Metrics */}
         <Section icon={BarChart3} title="Evaluation Metrics" color="text-accent">
           <div className="space-y-2">
             {[
-              ['R² (Coefficient of Determination)', 'Variance explained by the model (1.0 = perfect)'],
-              ['RMSE (Root Mean Squared Error)', 'Average prediction error in °C (penalizes outliers)'],
-              ['MSE (Mean Squared Error)', 'Squared average error (penalizes large deviations)'],
-              ['MAPE (Mean Absolute Percentage Error)', 'Relative % error across all test samples'],
-              ['5-Fold Cross-Validation R²', 'Out-of-fold generalizability on training data'],
+              ['R² (Coefficient of Determination)', 'Share of CPU temperature variance explained (1.0 = perfect)'],
+              ['RMSE (Root Mean Squared Error)', 'Error magnitude in °C, sensitive to large deviations'],
+              ['MAE (Mean Absolute Error)', 'Typical absolute prediction error in °C'],
+              ['MAPE (Mean Absolute Percentage Error)', 'Relative percentage error across all test samples'],
+              ['Per-Mode & Per-Case Breakdown', 'Validates accuracy separately for Air (C1–C5) and Hybrid (C6–C8)'],
             ].map(([metric, desc]) => (
               <div key={metric}>
                 <p className="text-text-primary font-medium text-xs">{metric}</p>
@@ -151,55 +194,51 @@ export default function AboutProject() {
         </Section>
       </div>
 
-      {/* Architecture */}
+      {/* Experimental Test Cases Table */}
       <div className="card">
-        <div className="flex items-center gap-3 mb-4">
-          <div className="w-9 h-9 rounded-lg bg-blue-900/30 flex items-center justify-center">
-            <Layers size={17} className="text-primary" />
-          </div>
-          <h2 className="text-text-primary font-semibold">System Architecture</h2>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {[
-            {
-              title: 'Frontend',
-              color: 'border-primary/40 bg-blue-900/10',
-              items: ['React 18 + Vite', 'Tailwind CSS', 'Recharts (interactive charts)', 'Lucide React icons', 'Axios (API client)'],
-            },
-            {
-              title: 'Backend',
-              color: 'border-accent/40 bg-cyan-900/10',
-              items: ['Python + FastAPI', 'Pydantic validation', 'Uvicorn ASGI server', 'Pandas + NumPy', 'CORS middleware'],
-            },
-            {
-              title: 'ML Pipeline',
-              color: 'border-success/40 bg-green-900/10',
-              items: ['Scikit-learn models', 'StandardScaler', 'Joblib serialization', 'Cross-validation', '5-fold CV evaluation'],
-            },
-          ].map(layer => (
-            <div key={layer.title} className={`border rounded-lg p-4 ${layer.color}`}>
-              <p className="text-text-primary font-semibold text-sm mb-2">{layer.title}</p>
-              <ul className="space-y-1">
-                {layer.items.map(item => (
-                  <li key={item} className="text-text-secondary text-xs flex items-center gap-1.5">
-                    <span className="w-1 h-1 rounded-full bg-text-secondary shrink-0"></span> {item}
-                  </li>
+        <h2 className="text-text-primary font-semibold mb-3">Experimental Test Cases (Paper Table 2)</h2>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="border-b border-card-border">
+                {['Case', 'Cooling Mode', 'Inlet Air Setpoint', 'DP Setpoint', 'Vapor Setpoint', '5-Min Timestamps'].map(h => (
+                  <th key={h} className="text-left text-text-secondary font-medium py-2 pr-5">{h}</th>
                 ))}
-              </ul>
-            </div>
-          ))}
+              </tr>
+            </thead>
+            <tbody>
+              {CASES_TABLE.map(([cid, mode, inlet, dp, vapor, n]) => (
+                <tr key={cid} className="border-b border-card-border/40 hover:bg-card-border/20">
+                  <td className="py-2 pr-5 font-mono text-text-primary">Case {cid}</td>
+                  <td className="py-2 pr-5">
+                    <span className={`px-2 py-0.5 rounded-full font-medium border ${
+                      mode === 'Hybrid'
+                        ? 'bg-cyan-900/40 text-accent border-cyan-700/40'
+                        : 'bg-amber-900/40 text-warning border-amber-700/40'
+                    }`}>
+                      {mode}
+                    </span>
+                  </td>
+                  <td className="py-2 pr-5 text-text-primary font-mono">{inlet}</td>
+                  <td className="py-2 pr-5 text-text-primary font-mono">{dp}</td>
+                  <td className="py-2 pr-5 text-text-secondary font-mono">{vapor}</td>
+                  <td className="py-2 pr-5 text-text-secondary font-mono">{n}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
 
       {/* Limitations & Future */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <Section icon={AlertCircle} title="Limitations" color="text-danger">
+        <Section icon={AlertCircle} title="Known Dataset Limitations" color="text-danger">
           <ul className="space-y-1.5">
             {[
-              'Dataset is synthetically generated — temperatures can exceed physical CPU T_j Max (~105°C)',
-              'Voltage, Current, Clock_Speed each contribute <1% feature importance in this dataset',
-              'RMSE of 11.5°C is inflated by synthetic high-temperature tail (>100°C)',
-              'Model trained on simulated data; physical sensor validation not performed',
+              'Server fans were fixed at 900 rpm; airflow was controlled via wind-tunnel differential pressure',
+              'Server 1 in hybrid runs lacks a CPU frequency column (imputed from load-step/case means)',
+              'Uninsulated manifold piping absorbs ~200 W of air-side heat in hybrid tests at 25°C inlet',
+              'stress-ng utilization readings occasionally exceed 100% in the raw source data',
             ].map((l, i) => <li key={i} className="flex items-start gap-2"><span className="text-danger mt-0.5 text-xs">▸</span>{l}</li>)}
           </ul>
         </Section>
@@ -207,12 +246,10 @@ export default function AboutProject() {
         <Section icon={Clock} title="Future Scope" color="text-success">
           <ul className="space-y-1.5">
             {[
-              'Hyperparameter optimization via Optuna or Bayesian Search',
-              'Gradient Boosted models: XGBoost, LightGBM, CatBoost',
-              'Validation on physical server telemetry via IPMI or lm-sensors',
-              'Time-series forecasting for proactive thermal management',
-              'Real-time streaming inference with WebSocket',
-              'Docker containerization for production deployment',
+              'Leave-one-case-out evaluation to test extrapolation to unseen inlet temperatures',
+              'Gradient boosted trees (XGBoost, LightGBM) and per-core throttling classification',
+              'Time-series forecasting for proactive HRU vapor setpoint and pump control',
+              'Joint prediction of DIMM memory throttling (~76°C plateau observed in raw data)',
             ].map((f, i) => <li key={i} className="flex items-start gap-2"><span className="text-success mt-0.5 text-xs">▸</span>{f}</li>)}
           </ul>
         </Section>

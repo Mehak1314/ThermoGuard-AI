@@ -1,4 +1,4 @@
-import { Cpu, LayoutDashboard, Database, BarChart3, Thermometer, Info } from 'lucide-react'
+import { Cpu, LayoutDashboard, Database, BarChart3, Thermometer, Info, Droplets } from 'lucide-react'
 
 const NAV_ITEMS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -17,8 +17,10 @@ export default function Sidebar({ activePage, onNavigate }) {
           <Cpu size={18} className="text-primary" />
         </div>
         <div>
-          <div className="text-text-primary font-semibold text-sm leading-tight">CPU Thermal</div>
-          <div className="text-text-secondary text-xs">Monitor & Predict</div>
+          <div className="text-text-primary font-semibold text-sm leading-tight">ThermoGuard AI</div>
+          <div className="text-accent text-[11px] font-medium flex items-center gap-1">
+            <Droplets size={10} /> OCP Thermal Suite
+          </div>
         </div>
       </div>
 
@@ -38,9 +40,10 @@ export default function Sidebar({ activePage, onNavigate }) {
       </nav>
 
       {/* Footer */}
-      <div className="px-5 py-4 border-t border-card-border">
-        <p className="text-text-secondary text-xs">ML Project v1.0</p>
-        <p className="text-text-secondary text-xs">6,000 Records · 3 Models</p>
+      <div className="px-5 py-4 border-t border-card-border space-y-1">
+        <p className="text-text-primary text-xs font-medium">HEATWISE OCP v2.0</p>
+        <p className="text-text-secondary text-[11px]">36,618 Records · 9 Servers</p>
+        <p className="text-text-secondary text-[11px]">Air vs Hybrid Liquid Cooling</p>
       </div>
     </aside>
   )
