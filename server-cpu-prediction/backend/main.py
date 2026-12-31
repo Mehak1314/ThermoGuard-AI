@@ -15,7 +15,6 @@ from model_loader import loader
 
 DATA_PATH = pathlib.Path(__file__).parent.parent / "data" / "server_cpu_ocp_heatwise.csv"
 
-# Columns exposed for distribution charts and exploration
 EXPLORABLE_NUMERIC_COLS = [
     "Temperature",
     "CPU_Utilization",
@@ -33,7 +32,6 @@ EXPLORABLE_NUMERIC_COLS = [
     "HRU_Cooling_Power_W",
 ]
 
-# Cache dataframe in memory after first load for fast API responses
 _cached_df: Optional[pd.DataFrame] = None
 
 
@@ -64,9 +62,10 @@ app = FastAPI(
     title="HEATWISE OCP Server CPU Temperature Prediction API",
     description=(
         "ML-powered API trained on real experimental OCP Winterfell server data "
-        "(Air vs Hybrid Two-Phase Direct-to-Chip Liquid Cooling, RISE ICE Datacenter)."
+        "(Air vs Hybrid Two-Phase Direct-to-Chip Liquid Cooling, RISE ICE Datacenter) "
+        "with Stratified, Leave-One-Server-Out, and Leave-One-Case-Out validation."
     ),
-    version="2.0.0",
+    version="2.1.0",
     lifespan=lifespan,
 )
 
@@ -79,7 +78,6 @@ app.add_middleware(
 )
 
 
-# ── Health ─────────────────────────────────────────────────────────────────────
 @app.get("/api/health")
 def health():
     return {
@@ -91,17 +89,23 @@ def health():
     }
 
 
-# ── Metrics ────────────────────────────────────────────────────────────────────
 @app.get("/api/metrics")
 def get_metrics():
     if not loader.loaded:
         raise HTTPException(status_code=503, detail="Models not loaded. Run train.py first.")
     return {
+        "rf_architecture": loader.metadata.get("rf_architecture", ""),
         "dataset_stats": loader.metadata["dataset_stats"],
         "model_metrics": loader.metadata["metrics"],
+        "loso_metrics": loader.metadata.get("loso_metrics", {}),
+        "loco_metrics": loader.metadata.get("loco_metrics", {}),
+        "loco_case_breakdown": loader.metadata.get("loco_case_breakdown", {}),
+        "loco_actual_vs_predicted": loader.metadata.get("loco_actual_vs_predicted", {}),
+        "validation_comparison": loader.metadata.get("validation_comparison", []),
         "mode_metrics": loader.metadata.get("mode_metrics", {}),
         "case_metrics": loader.metadata.get("case_metrics", {}),
         "feature_importance": loader.metadata["feature_importance"],
+        "feature_audit": loader.metadata.get("feature_audit", {}),
         "actual_vs_predicted": loader.metadata["actual_vs_predicted"],
         "case_presets": loader.metadata.get("case_presets", []),
         "thresholds": loader.metadata["thresholds"],
@@ -109,7 +113,6 @@ def get_metrics():
     }
 
 
-# ── Models list ────────────────────────────────────────────────────────────────
 @app.get("/api/models")
 def get_models():
     if not loader.loaded:
@@ -128,12 +131,13 @@ def get_models():
             "cv_r2_std": m.get("cv_r2_std", 0),
             "train_r2": m.get("train_r2", 0),
             "test_r2": m.get("test_r2", 0),
+            "loso": loader.metadata.get("loso_metrics", {}).get(name, {}),
+            "loco": loader.metadata.get("loco_metrics", {}).get(name, {}),
             "mode_metrics": loader.metadata.get("mode_metrics", {}).get(name, {}),
         })
     return {"models": models_info}
 
 
-# ── Case Presets ───────────────────────────────────────────────────────────────
 @app.get("/api/cases")
 def get_cases():
     if not loader.loaded:
@@ -141,7 +145,6 @@ def get_cases():
     return {"cases": loader.metadata.get("case_presets", [])}
 
 
-# ── Predict ────────────────────────────────────────────────────────────────────
 @app.post("/api/predict", response_model=PredictionResponse)
 def predict(request: PredictionRequest):
     if not loader.loaded:
@@ -159,25 +162,21 @@ def predict(request: PredictionRequest):
             cooling_mode=request.cooling_mode,
             cpu_utilization=request.cpu_utilization,
             cpu_power_w=request.cpu_power_w,
-            clock_speed_ghz=request.clock_speed_ghz,
             ambient_temperature_c=request.ambient_temperature_c,
             diff_pressure_pa=request.diff_pressure_pa,
             airflow_m3_h=request.airflow_m3_h,
-            relative_humidity_pct=request.relative_humidity_pct,
             model_name=model_name,
         )
 
-        # What-if counterfactual: predict the exact same workload under the alternate cooling mode
+        # Counterfactual prediction under the alternate cooling mode for identical workload
         alt_mode = 1 - request.cooling_mode
         alt_temp, _, _ = loader.predict(
             cooling_mode=alt_mode,
             cpu_utilization=request.cpu_utilization,
             cpu_power_w=request.cpu_power_w,
-            clock_speed_ghz=request.clock_speed_ghz,
             ambient_temperature_c=request.ambient_temperature_c,
             diff_pressure_pa=request.diff_pressure_pa,
             airflow_m3_h=request.airflow_m3_h,
-            relative_humidity_pct=request.relative_humidity_pct,
             model_name=model_name,
         )
     except Exception as e:
@@ -201,13 +200,12 @@ def predict(request: PredictionRequest):
         workload_power=round(workload_power, 1),
         disclaimer=(
             "This estimate is generated by ML models trained on experimental HEATWISE OCP Winterfell "
-            "wind-tunnel data (Intel Xeon E5-2678 v3). It does not replace IPMI/BMC hardware safety "
-            "monitoring, BIOS thermal protection, or physical facility diagnostics."
+            "wind-tunnel data using 8 causal prediction-time features. It does not replace IPMI/BMC "
+            "hardware safety monitoring, BIOS thermal protection, or physical facility diagnostics."
         ),
     )
 
 
-# ── Dataset ────────────────────────────────────────────────────────────────────
 @app.get("/api/dataset")
 def get_dataset(
     page: int = Query(default=1, ge=1),
@@ -269,14 +267,12 @@ def get_dataset(
     }
 
 
-# ── Dataset stats (rich OCP analytics for Overview & Explorer charts) ─────────
 @app.get("/api/dataset/stats")
 def get_dataset_stats():
     df = _get_df()
     air_df = df[df["Cooling_Mode"] == 0]
     hyb_df = df[df["Cooling_Mode"] == 1]
 
-    # Temperature distribution comparing Air vs Hybrid on identical bins
     t_min = float(np.floor(df["Temperature"].min()))
     t_max = float(np.ceil(df["Temperature"].max()))
     bins = np.linspace(t_min, t_max, 28)
@@ -292,7 +288,6 @@ def get_dataset_stats():
         for i in range(len(bins) - 1)
     ]
 
-    # Dynamic histograms for every explorable numeric column
     feature_distributions = {}
     for col in EXPLORABLE_NUMERIC_COLS:
         if col not in df.columns:
@@ -306,7 +301,6 @@ def get_dataset_stats():
             for i in range(len(h))
         ]
 
-    # Case-by-case summary (Cases 1-8)
     case_summary = []
     for cid in sorted(df["Case_ID"].unique()):
         sub = df[df["Case_ID"] == cid]
@@ -329,7 +323,6 @@ def get_dataset_stats():
             "records": int(len(sub)),
         })
 
-    # Per-server thermal spread (Air vs Hybrid mean CPU temp)
     server_summary = []
     for srv in sorted(df["Server_ID"].unique(), key=lambda x: int(x.replace("srv", ""))):
         s_air = air_df[air_df["Server_ID"] == srv]["Temperature"]
@@ -340,7 +333,6 @@ def get_dataset_stats():
             "hybrid_avg": round(float(s_hyb.mean()), 2) if len(s_hyb) else None,
         })
 
-    # Load-step profile (0/25/50/75/100%) comparing Air vs Hybrid
     tmp = df.copy()
     tmp["Load_Step"] = (tmp["CPU_Utilization"] / 25.0).round() * 25
     tmp = tmp[tmp["Load_Step"].isin([0, 25, 50, 75, 100])]
@@ -356,7 +348,6 @@ def get_dataset_stats():
             "hybrid_max": round(float(h.max()), 1) if len(h) else None,
         })
 
-    # Balanced scatter samples (180 air + 180 hybrid) for crisp visuals
     air_sample = air_df.sample(n=min(180, len(air_df)), random_state=42)
     hyb_sample = hyb_df.sample(n=min(180, len(hyb_df)), random_state=42)
 
@@ -369,7 +360,6 @@ def get_dataset_stats():
         for _, r in hyb_sample.iterrows()
     ]
 
-    # Sample records for Overview table
     sample_combined = pd.concat([
         air_df.sample(n=5, random_state=42),
         hyb_df.sample(n=5, random_state=42),
@@ -389,12 +379,10 @@ def get_dataset_stats():
         for _, r in sample_combined.iterrows()
     ]
 
-    # Correlation matrix across numeric explorable columns
     corr_cols = [c for c in EXPLORABLE_NUMERIC_COLS if c in df.columns]
     corr = df[corr_cols].corr().round(3)
     correlation = corr.to_dict()
 
-    # Descriptive stats
     desc = df[corr_cols].describe().round(3)
     desc_dict = {col: desc[col].to_dict() for col in desc.columns}
 

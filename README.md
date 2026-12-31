@@ -14,20 +14,30 @@ A full-stack machine learning application trained on **real experimental data** 
 | **Task** | Regression — Predict per-CPU Temperature (°C) |
 | **Unified Dataset** | `server_cpu_ocp_heatwise.csv` · **36,618 records** (23,514 Air · 13,104 Hybrid) |
 | **Raw Source Package** | `data/heatwise_ocp/` (air, hybrid, per-core frequency CSVs, `CASES.csv`, `DATA_DICTIONARY.csv`) |
-| **Best Model** | Random Forest · **R²=0.9710 · RMSE=2.97°C · MAE=1.95°C · MAPE=2.75%** |
+| **Features** | **8 strict causal prediction-time features** (6 raw + 2 engineered) |
+| **Best Model** | `ModeAwareRandomForest` (separate Air & Hybrid sub-ensembles, `2.76 MB`) |
 | **Frontend** | React 18 + Vite + Tailwind CSS + Recharts |
 | **Backend** | FastAPI + Uvicorn + Pydantic |
 | **ML Stack** | Scikit-learn + Pandas + NumPy + Joblib |
 
 ---
 
-## 📊 Model Performance (Stratified 70/30 Split across Cases 1–8)
+## 📊 Rigorous Three-Protocol Model Performance
 
-| Model | Test R² | RMSE (°C) | MAE (°C) | MAPE | 5-Fold CV R² | Air RMSE | Hybrid RMSE |
+Every model is evaluated across three progressively stricter validation schemes:
+
+| Model | Stratified 70/30 R² *(seen cases)* | Stratified RMSE | Leave-One-Server-Out R² *(unseen server)* | LOSO RMSE | **Leave-One-Case-Out R² *(unseen experiment)*** | **LOCO RMSE** | LOCO MAPE |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Linear Regression | 0.8781 | 6.08 | 4.85 | 7.73% | 0.8792 ± 0.0023 | 6.36°C | 5.55°C |
-| Decision Tree (Shallow) | 0.9468 | 4.02 | 2.82 | 3.87% | 0.9453 ± 0.0012 | 4.93°C | 1.22°C |
-| **Random Forest** | **0.9710** | **2.97** | **1.95** | **2.75%** | **0.9715 ± 0.0003** | **3.63°C** | **0.98°C** |
+| Linear Regression | 0.8709 | 6.26°C | 0.8695 | 6.31°C | 0.5844 | 11.25°C | 14.50% |
+| Decision Tree (Shallow) | 0.9468 | 4.02°C | 0.9434 | 4.15°C | 0.7545 | 8.65°C | 7.49% |
+| **`ModeAwareRandomForest`** | **0.9644** | **3.29°C** | **0.9555** | **3.68°C** | **0.9246** | **4.79°C** | **5.18%** |
+
+### Why This Matters (Leakage & Extrapolation Hardening)
+
+An initial 10-feature single Random Forest achieved `0.9710 R²` on a stratified 70/30 split, but dropped to **`0.8258 R² (RMSE 7.28°C)`** under Leave-One-Case-Out (`GroupKFold` by `Case_ID`):
+1. **`Relative_Humidity_pct` acted as a spurious date/`Case_ID` proxy** (e.g., Case 6 ≈ 29.5%, Cases 3–5 ≈ 10.5–11.2%). Dropping it lifted LOCO R² from `0.8258 → 0.9025`.
+2. **`Clock_Speed_GHz` is downstream of thermal throttling** (~93°C in air cooling). Dropping it further improved LOCO R² (`0.8258 → 0.8422`).
+3. **Cross-mode tree bleeding** at shared `45°C` inlet temp hurt Hybrid Case 8 (`R² = -69.53, RMSE = 13.57°C`). Switching to **`ModeAwareRandomForest`** (separate Air and Hybrid sub-ensembles) fixed **every held-out case** to positive R² — Case 8 improved to **`R² = +0.4226, RMSE = 1.23°C (MAE 0.94°C)`**, lifting overall LOCO to **`R² = 0.9246, RMSE = 4.79°C`** while shrinking `rf_model.pkl` from **52.59 MB → 2.76 MB**.
 
 ---
 
@@ -38,43 +48,43 @@ server-cpu-prediction/
 ├── backend/
 │   ├── main.py              # FastAPI application (analytics, filtering, prediction)
 │   ├── prepare_dataset.py   # Transforms raw HEATWISE OCP CSVs into unified ML dataset
-│   ├── train.py             # Reproducible training & evaluation script
+│   ├── models_def.py        # Shared ModeAwareRandomForest estimator
+│   ├── train.py             # Training + Stratified, LOSO & LOCO group validation
 │   ├── model_loader.py      # Model/scaler loading singleton
 │   ├── schemas.py           # Pydantic request/response schemas
 │   ├── requirements.txt     # Python dependencies
-│   └── models/              # Saved artifacts (rf_model.pkl, dt_model.pkl, lr_model.pkl, scaler.pkl, metadata.json)
+│   └── models/              # Compressed artifacts (rf_model.pkl 2.76 MB, dt, lr, scaler, metadata.json)
 │
 ├── data/
 │   ├── server_cpu_ocp_heatwise.csv  # Unified ML-ready per-CPU telemetry (36,618 rows × 24 cols)
 │   └── heatwise_ocp/                # Original Zenodo package CSVs & documentation
 │
-├── frontend/
-│   ├── src/pages/
-│   │   ├── Overview.jsx              # Air vs Hybrid KPIs, load-step curves, Cases 1–8, SRV1–SRV9 spread
-│   │   ├── DatasetExplorer.jsx       # Cooling/Case/Server filters, dynamic histograms, correlations
-│   │   ├── ModelPerformance.jsx      # Per-mode & per-case RMSE, Actual vs Predicted, residuals
-│   │   ├── TemperaturePrediction.jsx # Case 1–8 presets, cooling toggle, counterfactual comparison
-│   │   └── AboutProject.jsx          # HEATWISE OCP provenance, citation, preprocessing, test cases
-│   └── src/components/               # Sidebar, Topbar
+└── frontend/
+    ├── src/pages/
+    │   ├── Overview.jsx              # Air vs Hybrid KPIs, load-step curves, Cases 1–8, SRV1–SRV9 spread
+    │   ├── DatasetExplorer.jsx       # Cooling/Case/Server filters, dynamic histograms, correlations
+    │   ├── ModelPerformance.jsx      # Stratified/LOSO/LOCO comparison, toggleable scatter, feature audit
+    │   ├── TemperaturePrediction.jsx # Case 1–8 presets, cooling toggle, counterfactual comparison
+    │   └── AboutProject.jsx          # HEATWISE OCP provenance, citation, preprocessing, test cases
+    └── src/components/               # Sidebar, Topbar
 ```
 
 ---
 
-## ⚙️ ML Pipeline
+## ⚙️ Prediction-Time Feature Audit
 
-1. **Unpivot & Merge (`backend/prepare_dataset.py`)**
-   - Unpivots 9 servers × 2 CPU sockets from `ocp_air_cooling_5min.csv` and `ocp_hybrid_cooling_5min.csv`
-   - Recovers missing hybrid `srv1` CPU utilization from `ocp_hybrid_cpu_core_frequency_5min.csv`
-   - Scales per-server utilization `×2` to align with `cpu_utilisation_pct__mean` (physical-core `stress-ng` load steps: Idle / 25% / 50% / 75% / 100%)
-   - Keeps steady-state labeled **Cases 1–8** and removes 15 timestamps with offline server sensors → **36,618 rows**
-   - Imputes hybrid `srv1` clock speed from matching `(Case_ID, load bucket)` mean
-2. **Feature Engineering (8 raw + 2 engineered = 10 leak-free features)**
-   - Raw: `Cooling_Mode`, `CPU_Utilization`, `CPU_Power_W`, `Clock_Speed_GHz`, `Ambient_Temperature_C`, `Diff_Pressure_Pa`, `Airflow_m3_h`, `Relative_Humidity_pct`
-   - Engineered: `Power_Airflow_Ratio = (CPU_Power_W / Airflow_m3_h) × 100`, `Workload_Power = CPU_Utilization × CPU_Power_W`
-3. **Training & Evaluation (`backend/train.py`)**
-   - Stratified 70/30 split by `Case_ID` (`25,632` train / `10,986` test)
-   - `StandardScaler` fit on training split only
-   - 5-fold cross-validation plus per-mode (Air/Hybrid) and per-case (C1–C8) RMSE breakdown
+| Feature | Category | Notes |
+|---|---|---|
+| `Cooling_Mode` | Config | Known hardware architecture (`0` = Air, `1` = Hybrid Liquid). |
+| `Ambient_Temperature_C` | Setpoint | Tunnel inlet air temperature before servers. |
+| `Diff_Pressure_Pa` | Setpoint | Wind-tunnel differential pressure (`WT3_SA3`). |
+| `Airflow_m3_h` | Setpoint | Volumetric airflow determined by DP & fan curve. |
+| `CPU_Utilization` | Live Telemetry | OS / `stress-ng` load (estimate from plan for ahead-of-time runs). |
+| `CPU_Power_W` | Live Telemetry | Per-socket RAPL / energy meter draw. |
+| `Power_Airflow_Ratio` | Engineered | `(CPU_Power_W / Airflow_m3_h) × 100` — zero target leakage. |
+| `Workload_Power` | Engineered | `CPU_Utilization × CPU_Power_W` — zero target leakage. |
+
+**Excluded:** `Relative_Humidity_pct` (date/case proxy), `Clock_Speed_GHz` (throttling-downstream), `DIMM_Temp_C` / `PCH_Temp_C` / `Server_Outlet_Temp_C` (downstream thermal sensors), and `Fan_Speed_rpm` (fixed ~900 rpm).
 
 ---
 
@@ -107,8 +117,8 @@ API docs: `http://localhost:8000/docs` · Frontend: `http://localhost:5173`
 | Method | Endpoint | Description |
 |---|---|---|
 | `GET` | `/api/health` | Backend, dataset, and model status |
-| `GET` | `/api/metrics` | Dataset stats, model metrics, per-mode/per-case errors, feature importance |
-| `GET` | `/api/models` | Available trained models with Air/Hybrid RMSE |
+| `GET` | `/api/metrics` | Stratified, LOSO & LOCO metrics, per-case errors, feature audit, importance |
+| `GET` | `/api/models` | Available trained models with LOSO, LOCO, and Air/Hybrid RMSE |
 | `GET` | `/api/cases` | Experimental Case 1–8 presets (75% load medians) |
 | `POST` | `/api/predict` | Predict CPU temperature + counterfactual alternate cooling mode prediction |
 | `GET` | `/api/dataset` | Paginated telemetry with `cooling_mode`, `case_id`, `server_id`, and `search` filters |
@@ -123,11 +133,9 @@ curl -X POST http://localhost:8000/api/predict \
     "cooling_mode": 0,
     "cpu_utilization": 76.5,
     "cpu_power_w": 95.0,
-    "clock_speed_ghz": 2.05,
     "ambient_temperature_c": 35.0,
     "diff_pressure_pa": 4.0,
     "airflow_m3_h": 235.0,
-    "relative_humidity_pct": 15.0,
     "model_name": "Random Forest"
   }'
 ```

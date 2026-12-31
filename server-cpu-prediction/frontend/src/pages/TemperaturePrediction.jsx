@@ -16,11 +16,6 @@ const FIELD_CONFIG = [
     description: 'Per-socket Xeon E5-2678 v3 power consumption'
   },
   {
-    key: 'clock_speed_ghz', label: 'Mean Clock Speed', unit: 'GHz',
-    min: 1.2, max: 2.9, step: 0.01, default: 2.05,
-    description: 'Observed CPU operating frequency'
-  },
-  {
     key: 'ambient_temperature_c', label: 'Inlet Air Temperature', unit: '°C',
     min: 19, max: 47, step: 0.5, default: 35.0,
     description: 'Wind-tunnel inlet air temp before servers (25/35/45°C cases)'
@@ -34,11 +29,6 @@ const FIELD_CONFIG = [
     key: 'airflow_m3_h', label: 'Tunnel Airflow', unit: 'm³/h',
     min: 165, max: 375, step: 1, default: 235,
     description: 'Total wind-tunnel volumetric airflow rate'
-  },
-  {
-    key: 'relative_humidity_pct', label: 'Relative Humidity', unit: '%',
-    min: 10, max: 37, step: 0.5, default: 15.0,
-    description: 'Wind-tunnel relative humidity'
   },
 ]
 
@@ -132,11 +122,9 @@ export default function TemperaturePrediction() {
     setValues({
       cpu_utilization: p.cpu_utilization,
       cpu_power_w: p.cpu_power_w,
-      clock_speed_ghz: p.clock_speed_ghz,
       ambient_temperature_c: p.ambient_temperature_c,
       diff_pressure_pa: p.diff_pressure_pa,
       airflow_m3_h: p.airflow_m3_h,
-      relative_humidity_pct: p.relative_humidity_pct,
     })
     setFieldErrors({})
   }
@@ -442,9 +430,9 @@ export default function TemperaturePrediction() {
             <div className="flex items-start gap-2">
               <Info size={14} className="text-text-secondary mt-0.5 shrink-0" />
               <p className="text-text-secondary text-xs leading-relaxed">
-                Predictions are trained on real 5-minute experimental telemetry from 9 OCP Winterfell servers
-                (IPMI CPU sensor uncertainty ±0.5°C, server-to-server spread ±3°C). They do not replace BMC/BIOS
-                hardware thermal protection.
+                Uses 8 strict causal prediction-time features (RH% and Clock Speed excluded after
+                Leave-One-Case-Out ablation) and separate Air/Hybrid Random Forest sub-ensembles.
+                Does not replace BMC/BIOS hardware thermal protection.
               </p>
             </div>
           </div>

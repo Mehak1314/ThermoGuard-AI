@@ -117,7 +117,7 @@ export default function DatasetExplorer() {
         {[
           { label: 'Total Records', value: totalRecords.toLocaleString() },
           { label: 'Matching Filter', value: totalFiltered.toLocaleString() },
-          { label: 'Model Features', value: '8 Raw + 2 Engineered' },
+          { label: 'Model Features', value: '6 Raw + 2 Engineered' },
           { label: 'Target Column', value: 'Temperature (°C)' },
         ].map(s => (
           <div key={s.label} className="card">

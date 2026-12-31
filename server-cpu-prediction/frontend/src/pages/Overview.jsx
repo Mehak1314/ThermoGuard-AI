@@ -82,6 +82,8 @@ export default function Overview() {
 
   const ds = metrics.dataset_stats
   const rfMetrics = metrics.model_metrics?.['Random Forest'] || {}
+  const rfLoso = metrics.loso_metrics?.['Random Forest'] || {}
+  const rfLoco = metrics.loco_metrics?.['Random Forest'] || {}
   const tempDrop = (ds.air_avg_temp - ds.hybrid_avg_temp)
   const peakDrop = (ds.air_max_temp - ds.hybrid_max_temp)
 
@@ -134,29 +136,25 @@ export default function Overview() {
         <div className="flex items-center justify-between flex-wrap gap-4">
           <div>
             <p className="text-accent text-xs uppercase tracking-wider font-semibold mb-1">
-              Best Model · Real Experimental OCP Winterfell Telemetry
+              Best Model · Mode-Aware Random Forest (8 Causal Features)
             </p>
-            <p className="text-text-primary font-bold text-lg">Random Forest Regressor</p>
+            <p className="text-text-primary font-bold text-lg">Separate Air & Hybrid Sub-Ensembles</p>
             <p className="text-text-secondary text-sm">
-              200 trees · 10 features (8 raw + 2 engineered) · 5-fold CV R² = {rfMetrics.cv_r2_mean?.toFixed(4)} ± {rfMetrics.cv_r2_std?.toFixed(4)}
+              RH% & Clock Speed excluded · Stratified / LOSO / LOCO group-validated
             </p>
           </div>
-          <div className="flex gap-6 flex-wrap">
+          <div className="flex gap-5 flex-wrap">
             <div className="text-center">
-              <p className="text-2xl font-bold text-primary">{(rfMetrics.r2 * 100)?.toFixed(2)}%</p>
-              <p className="text-text-secondary text-xs">Test R²</p>
+              <p className="text-xl font-bold text-primary">{rfMetrics.r2?.toFixed(4)}</p>
+              <p className="text-text-secondary text-[11px]">Stratified R² ({rfMetrics.rmse?.toFixed(2)}°C)</p>
             </div>
             <div className="text-center">
-              <p className="text-2xl font-bold text-accent">{rfMetrics.rmse?.toFixed(2)}°C</p>
-              <p className="text-text-secondary text-xs">RMSE</p>
+              <p className="text-xl font-bold text-accent">{rfLoso.r2?.toFixed(4)}</p>
+              <p className="text-text-secondary text-[11px]">Unseen Server ({rfLoso.rmse?.toFixed(2)}°C)</p>
             </div>
             <div className="text-center">
-              <p className="text-2xl font-bold text-success">{rfMetrics.mae?.toFixed(2)}°C</p>
-              <p className="text-text-secondary text-xs">MAE</p>
-            </div>
-            <div className="text-center">
-              <p className="text-2xl font-bold text-warning">{rfMetrics.mape?.toFixed(2)}%</p>
-              <p className="text-text-secondary text-xs">MAPE</p>
+              <p className="text-xl font-bold text-success">{rfLoco.r2?.toFixed(4)}</p>
+              <p className="text-text-secondary text-[11px]">Unseen Case ({rfLoco.rmse?.toFixed(2)}°C)</p>
             </div>
           </div>
         </div>
@@ -285,7 +283,7 @@ export default function Overview() {
             <h2 className="text-text-primary font-semibold text-sm flex items-center gap-2">
               <Zap size={14} className="text-accent" /> Feature Importance (Random Forest)
             </h2>
-            <span className="text-text-secondary text-[11px]">10 model features</span>
+            <span className="text-text-secondary text-[11px]">8 causal features</span>
           </div>
           <ResponsiveContainer width="100%" height={220}>
             <BarChart data={featureImpData} layout="vertical" margin={{ left: 20, right: 20 }}>

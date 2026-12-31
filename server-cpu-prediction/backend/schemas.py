@@ -12,11 +12,9 @@ class PredictionRequest(BaseModel):
     )
     cpu_utilization: float = Field(..., ge=0.0, le=125.0, description="CPU Utilization (%)")
     cpu_power_w: float = Field(..., ge=5.0, le=160.0, description="Per-CPU Power Draw (W)")
-    clock_speed_ghz: float = Field(..., ge=1.0, le=3.5, description="Mean CPU Clock Speed (GHz)")
     ambient_temperature_c: float = Field(..., ge=15.0, le=50.0, description="Tunnel Inlet Air Temperature (°C)")
     diff_pressure_pa: float = Field(..., ge=1.5, le=11.0, description="Wind-Tunnel Differential Pressure (Pa)")
     airflow_m3_h: float = Field(..., ge=150.0, le=400.0, description="Wind-Tunnel Airflow (m³/h)")
-    relative_humidity_pct: float = Field(..., ge=5.0, le=45.0, description="Tunnel Relative Humidity (%)")
     model_name: Optional[str] = Field(default="Random Forest", description="Model to use for prediction")
 
 
@@ -40,6 +38,7 @@ class ModelMetrics(BaseModel):
     r2: float
     rmse: float
     mse: float
+    mae: float
     mape: float
     cv_r2_mean: float
     cv_r2_std: float

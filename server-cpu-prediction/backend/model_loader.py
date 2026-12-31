@@ -7,6 +7,9 @@ import pathlib
 import joblib
 import pandas as pd
 
+# Ensure custom estimator class is importable before joblib.load
+import models_def  # noqa: F401
+
 BASE_DIR = pathlib.Path(__file__).parent
 MODELS_DIR = BASE_DIR / "models"
 
@@ -14,11 +17,9 @@ FEATURES = [
     "Cooling_Mode",
     "CPU_Utilization",
     "CPU_Power_W",
-    "Clock_Speed_GHz",
     "Ambient_Temperature_C",
     "Diff_Pressure_Pa",
     "Airflow_m3_h",
-    "Relative_Humidity_pct",
     "Power_Airflow_Ratio",
     "Workload_Power",
 ]
@@ -63,11 +64,9 @@ class ModelLoader:
         cooling_mode: int,
         cpu_utilization: float,
         cpu_power_w: float,
-        clock_speed_ghz: float,
         ambient_temperature_c: float,
         diff_pressure_pa: float,
         airflow_m3_h: float,
-        relative_humidity_pct: float,
         model_name: str = "Random Forest",
     ):
         if not self.loaded:
@@ -88,11 +87,9 @@ class ModelLoader:
                 cooling_mode,
                 cpu_utilization,
                 cpu_power_w,
-                clock_speed_ghz,
                 ambient_temperature_c,
                 diff_pressure_pa,
                 airflow_m3_h,
-                relative_humidity_pct,
                 power_airflow_ratio,
                 workload_power,
             ]],

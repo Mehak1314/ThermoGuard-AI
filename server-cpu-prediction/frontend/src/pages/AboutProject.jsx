@@ -35,8 +35,12 @@ export default function AboutProject() {
   }, [])
 
   const rf = metrics?.model_metrics?.['Random Forest']
+  const rfLoso = metrics?.loso_metrics?.['Random Forest']
+  const rfLoco = metrics?.loco_metrics?.['Random Forest']
   const dt = metrics?.model_metrics?.['Decision Tree (Shallow)']
+  const dtLoco = metrics?.loco_metrics?.['Decision Tree (Shallow)']
   const lr = metrics?.model_metrics?.['Linear Regression']
+  const lrLoco = metrics?.loco_metrics?.['Linear Regression']
   const ds = metrics?.dataset_stats
 
   return (
@@ -120,11 +124,11 @@ export default function AboutProject() {
               ['Cooling_Mode', '0 / 1', 'Air (0) vs Hybrid Two-Phase Liquid (1)'],
               ['CPU_Utilization', '0.9 – 123%', 'stress-ng physical-core load (2× raw)'],
               ['CPU_Power_W', '9 – 144 W', 'Per-socket CPU power draw'],
-              ['Clock_Speed_GHz', '1.2 – 2.9 GHz', 'Mean operating CPU frequency'],
               ['Ambient_Temperature_C', '19.5 – 46.4°C', 'Wind-tunnel inlet air temp (±0.1°C)'],
               ['Diff_Pressure_Pa', '1.9 – 10.1 Pa', 'Tunnel differential pressure (±0.1 Pa)'],
               ['Airflow_m3_h', '169 – 373 m³/h', 'Total tunnel volumetric airflow'],
-              ['Relative_Humidity_pct', '10 – 36%', 'Tunnel relative humidity'],
+              ['Power_Airflow_Ratio', 'Engineered', '(CPU_Power_W / Airflow_m3_h) × 100'],
+              ['Workload_Power', 'Engineered', 'CPU_Utilization × CPU_Power_W'],
             ].map(([name, range, desc]) => (
               <div key={name} className="flex gap-2">
                 <span className="text-primary font-mono w-40 shrink-0">{name}</span>
@@ -142,8 +146,8 @@ export default function AboutProject() {
               'Recovered missing hybrid server-1 CPU utilization from core frequency file',
               'Scaled per-server utilization ×2 to align with hyperthreaded physical-core load steps',
               'Retained labeled steady-state Cases 1–8 and dropped 15 offline-sensor timestamps (36,618 rows)',
-              'Imputed server-1 hybrid clock speed using (Case_ID, load bucket) mean frequency',
-              'Engineered Power_Airflow_Ratio and Workload_Power; StandardScaler fitted on train only',
+              'Dropped Relative_Humidity_pct (Case_ID date proxy) & Clock_Speed_GHz (throttling-downstream)',
+              'Engineered Power_Airflow_Ratio and Workload_Power; StandardScaler fitted per fold on train only',
             ].map((s, i) => (
               <li key={i} className="flex items-start gap-2">
                 <span className="text-warning mt-0.5 text-xs">▸</span> {s}
@@ -157,15 +161,15 @@ export default function AboutProject() {
             {[
               {
                 name: 'Linear Regression',
-                desc: `Ordinary Least Squares baseline. R²=${lr ? lr.r2.toFixed(4) : '0.8781'}, RMSE=${lr ? lr.rmse.toFixed(2) : '6.08'}°C. Captures mode offset but misses non-linear air-cooling throttling.`,
+                desc: `OLS baseline. Stratified R²=${lr ? lr.r2.toFixed(4) : '—'} | LOCO R²=${lrLoco ? lrLoco.r2.toFixed(4) : '—'} (${lrLoco ? lrLoco.rmse.toFixed(2) : '—'}°C).`,
               },
               {
                 name: 'Decision Tree (Shallow)',
-                desc: `max_depth=4, min_samples_leaf=40. R²=${dt ? dt.r2.toFixed(4) : '0.9468'}, RMSE=${dt ? dt.rmse.toFixed(2) : '4.02'}°C. Interpretable splits separating cooling regime and load.`,
+                desc: `max_depth=4, min_samples_leaf=40. Stratified R²=${dt ? dt.r2.toFixed(4) : '—'} | LOCO R²=${dtLoco ? dtLoco.r2.toFixed(4) : '—'} (${dtLoco ? dtLoco.rmse.toFixed(2) : '—'}°C).`,
               },
               {
-                name: 'Random Forest (Best)',
-                desc: `200 estimators, max_depth=14, max_features=sqrt. R²=${rf ? rf.r2.toFixed(4) : '0.9710'}, RMSE=${rf ? rf.rmse.toFixed(2) : '2.97'}°C (MAPE=${rf ? rf.mape.toFixed(2) : '2.75'}%). Matches physical ±3°C server-to-server spread.`,
+                name: 'ModeAwareRandomForest (Best)',
+                desc: `Separate Air & Hybrid RF sub-ensembles (100 trees, max_depth=10). Stratified R²=${rf ? rf.r2.toFixed(4) : '—'} | Unseen Server LOSO R²=${rfLoso ? rfLoso.r2.toFixed(4) : '—'} | Unseen Case LOCO R²=${rfLoco ? rfLoco.r2.toFixed(4) : '—'} (${rfLoco ? rfLoco.rmse.toFixed(2) : '—'}°C).`,
               },
             ].map(m => (
               <div key={m.name}>
